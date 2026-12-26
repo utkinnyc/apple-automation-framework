@@ -32,6 +32,11 @@ fn diagnostics_round_trip_without_a_project_or_native_settings() {
     );
     let path = std::env::temp_dir().join(format!("ios-fixture-{}.png", std::process::id()));
     let cases = [
+        (
+            vec!["--mode", "screenshot", "observe", path.to_str().unwrap()],
+            Operation::Screenshot,
+            json!({"saved":true,"viewport":null}),
+        ),
         (vec!["open"], Operation::Open, json!({"appBundleId":BUNDLE})),
         (vec!["ping"], Operation::Ping, json!({"ready":true})),
         (
@@ -157,4 +162,38 @@ fn malformed_overrides_and_invalid_gestures_fail_closed() {
         listener.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+}
+
+#[test]
+fn screenshot_mode_rejects_tree_and_clear_before_connecting() {
+    use ios_device::{Device, Manager, ObservationMode};
+    let mut manager = Manager::new(std::path::Path::new("/nonexistent/fixture-only"))
+        .with_mode(ObservationMode::Screenshot);
+    for op in [
+        Operation::Snapshot,
+        Operation::Clear {
+            reference: "e3".into(),
+            expected: "draft".into(),
+        },
+    ] {
+        assert_eq!(manager.execute(op).unwrap_err().code, "OBSERVATION_MODE");
+    }
+    for (mode, args, code) in [
+        ("screenshot", vec!["snapshot"], "OBSERVATION_MODE"),
+        ("screenshot", vec!["observe"], "USAGE"),
+        ("accessibility", vec!["observe", "unexpected.png"], "USAGE"),
+        ("hybrid", vec!["observe"], "CONFIGURATION"),
+    ] {
+        let out = cli()
+            .env("IOS_OBSERVATION_MODE", mode)
+            .env("IOS_RUNNER_ENDPOINT", "127.0.0.1:1")
+            .env("IOS_RUNNER_TOKEN", "a".repeat(64))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        let err: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(err["error"]["code"], code);
+        assert_eq!(err["error"]["dispatched"], "no");
+    }
 }

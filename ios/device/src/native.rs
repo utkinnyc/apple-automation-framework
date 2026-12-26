@@ -1,4 +1,4 @@
-use crate::{Result, invalid_settings, random_hex, setting, transport, xcode};
+use crate::{ObservationMode, Result, invalid_settings, random_hex, setting, transport, xcode};
 use ios_protocol::{DEFAULT_PORT, DeviceError, Operation};
 use serde_json::{Value, json};
 use std::{
@@ -19,11 +19,12 @@ pub(crate) struct Settings {
     pub bundle: String,
     pub app: String,
     pub port: u16,
+    pub mode: ObservationMode,
 }
 
-fn read_settings(root: &Path) -> Result<Settings> {
+pub(crate) fn settings_reader(root: &Path) -> impl FnMut(&str) -> Result<Option<String>> + '_ {
     let mut file = None;
-    Settings::parse(|key| {
+    move |key| {
         if let Some(value) = setting(key)? {
             return Ok(Some(value));
         }
@@ -53,12 +54,16 @@ fn read_settings(root: &Path) -> Result<Settings> {
             value = Some(unquoted.unwrap_or(raw).to_owned());
         }
         Ok(value)
-    })
+    }
 }
 
 impl Settings {
-    fn parse(mut get: impl FnMut(&str) -> Result<Option<String>>) -> Result<Self> {
+    fn parse(
+        mode: ObservationMode,
+        mut get: impl FnMut(&str) -> Result<Option<String>>,
+    ) -> Result<Self> {
         let settings = Self {
+            mode,
             udid: get("IOS_DEVICE_UDID")?.ok_or_else(invalid_settings)?,
             team: get("IOS_TEAM_ID")?.ok_or_else(invalid_settings)?,
             bundle: get("IOS_RUNNER_BUNDLE_ID")?.ok_or_else(invalid_settings)?,
@@ -166,11 +171,17 @@ impl State {
         if !ios_protocol::valid_token(&token) {
             return Err(state_error());
         }
+        // Sessions created before mode selection used accessibility.
+        let mode = match data.get("mode") {
+            Some(value) => value.as_str().ok_or_else(state_error)?,
+            None => "accessibility",
+        };
         if data["udid"] != settings.udid
             || data["app"] != settings.app
             || data["port"] != settings.port
             || data["team"] != settings.team
             || data["bundle"] != settings.bundle
+            || mode != settings.mode.as_str()
         {
             return Err(DeviceError::rejected(
                 "SESSION_MISMATCH",
@@ -186,7 +197,7 @@ impl State {
 
     fn save(&self, s: &Settings, session: &Session) -> Result<()> {
         let data = json!({"udid":s.udid,"app":s.app,"port":s.port,"team":s.team,
-            "bundle":s.bundle,"pid":session.pid,"token":session.token});
+            "bundle":s.bundle,"mode":s.mode.as_str(),"pid":session.pid,"token":session.token});
         let mut file =
             crate::create_private(&self.run.join("state.json")).map_err(|_| state_error())?;
         serde_json::to_writer(&mut file, &data).map_err(|_| state_error())?;
@@ -282,8 +293,8 @@ impl<F: Fn(&str, u16) -> Result<UnixStream>> Host<F> {
     }
 }
 
-pub(crate) fn execute(root: &Path, op: Operation) -> Result<Value> {
-    let settings = read_settings(root)?;
+pub(crate) fn execute(root: &Path, mode: ObservationMode, op: Operation) -> Result<Value> {
+    let settings = Settings::parse(mode, settings_reader(root))?;
     Host {
         program: "/usr/bin/xcodebuild".into(),
         connect: transport::usb,
@@ -344,7 +355,7 @@ mod tests {
     }
 
     fn settings() -> Settings {
-        Settings::parse(|k| {
+        Settings::parse(ObservationMode::Accessibility, |k| {
             Ok(match k {
                 "IOS_DEVICE_UDID" => Some("ABC-123".into()),
                 "IOS_APP_BUNDLE" => Some("com.example.demo".into()),
@@ -411,6 +422,10 @@ esac
                         .unwrap()["EnvironmentVariables"]
                         .as_dictionary()
                         .unwrap();
+                    assert_eq!(
+                        env["IOS_OBSERVATION_MODE"].as_string(),
+                        Some("accessibility")
+                    );
                     assert_eq!(env["IOS_RUNNER_PORT"].as_string(), Some("8765"));
                     assert_eq!(env["IOS_APP_BUNDLE"].as_string(), Some("com.example.demo"));
                     env["IOS_RUNNER_TOKEN"].as_string().unwrap().to_owned()
@@ -449,6 +464,12 @@ esac
             !run.join("DerivedData/Build/Products/session.xctestrun")
                 .exists()
         );
+        s.mode = ObservationMode::Screenshot;
+        assert_eq!(
+            host.run(root, &s, Operation::Screenshot).unwrap_err().code,
+            "SESSION_MISMATCH"
+        );
+        s.mode = ObservationMode::Accessibility;
         s.port = 8766;
         assert_eq!(
             host.run(root, &s, Operation::Snapshot).unwrap_err().code,

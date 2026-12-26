@@ -28,6 +28,10 @@ impl Drop for Replay {
 
 impl Replay {
     async fn start(screen: Value) -> (Self, Channel) {
+        Self::start_in_mode(screen, "accessibility").await
+    }
+
+    async fn start_in_mode(screen: Value, mode: &str) -> (Self, Channel) {
         let fake = PathBuf::from(env::var_os("IOS_SWIFT_REPLAY").expect("use check-native"))
             .canonicalize()
             .unwrap();
@@ -53,6 +57,7 @@ impl Replay {
             .current_dir(&root)
             .env_clear()
             .env("IOS_RUNNER_PORT", addr.port().to_string())
+            .env("IOS_OBSERVATION_MODE", mode)
             .env("IOS_RUNNER_TOKEN", &token)
             .stdin(Stdio::null())
             .spawn()
@@ -244,6 +249,7 @@ async fn diagnostics_through_swift() {
     assert_eq!(run(&["ping"])["ready"], true);
     assert_eq!(run(&["open"])["appBundleId"], example()["appBundleId"]);
     assert_eq!(run(&["snapshot"]), example());
+    assert_eq!(run(&["observe"]), example());
     assert_eq!(run(&["screenshot", "sample.png"])["saved"], true);
     let file = replay.root.join("sample.png");
     assert!(fs::read(file).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
@@ -252,4 +258,35 @@ async fn diagnostics_through_swift() {
     run(&["close"]);
     replay.expect_shutdown().await;
     assert!(!replay.root.join(".ios-automation").exists());
+}
+
+#[tokio::test]
+#[ignore = "requires the Rust device manager and Swift replay server"]
+async fn screenshot_session_blocks_tree_even_for_direct_rpc_clients() {
+    let (mut replay, channel) = Replay::start_in_mode(example(), "screenshot").await;
+    let mut direct = RunnerClient::new(channel, &replay.token, None).unwrap();
+    for op in [
+        Operation::Snapshot,
+        Operation::Clear {
+            reference: "e3".into(),
+            expected: "draft".into(),
+        },
+    ] {
+        let failure = direct.execute(op.name(), op).await.unwrap_err();
+        assert_eq!(failure.code, "OBSERVATION_MODE");
+        assert_eq!(failure.dispatched, Dispatched::No);
+    }
+    drop(direct);
+    let result = replay.cli(&["--mode", "screenshot", "observe", "visual.png"]);
+    assert_eq!(result["saved"], true);
+    assert_eq!(result["viewport"]["width"], 390.0);
+    assert_eq!(result["viewport"]["height"], 844.0);
+    assert!(
+        fs::read(replay.root.join("visual.png"))
+            .unwrap()
+            .starts_with(b"\x89PNG\r\n\x1a\n")
+    );
+    replay.cli(&["--mode", "screenshot", "press", "12", "34"]);
+    replay.cli(&["--mode", "screenshot", "close"]);
+    replay.expect_shutdown().await;
 }

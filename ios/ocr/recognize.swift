@@ -14,6 +14,7 @@ else { exit(1) }
 struct Line: Encodable {
     let text: String
     let confidence: Float
+    let centerX: CGFloat
     let centerY: CGFloat
 }
 
@@ -31,6 +32,7 @@ do {
     let lines = (request.results ?? []).compactMap { observation -> Line? in
         guard let candidate = observation.topCandidates(1).first else { return nil }
         return Line(text: candidate.string, confidence: candidate.confidence,
+                    centerX: observation.boundingBox.midX,
                     centerY: 1 - observation.boundingBox.midY)
     }
     let result = Recognition(width: image.width, height: image.height, lines: lines)

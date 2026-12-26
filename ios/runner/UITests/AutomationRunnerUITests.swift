@@ -52,7 +52,10 @@ private final class Application: Target {
         return screen.message(bundle: bundle)
     }
 
-    func screenshot() -> Data { XCUIScreen.main.screenshot().pngRepresentation }
+    func screenshot() -> (png: Data, size: CGSize) {
+        let capture = XCUIScreen.main.screenshot()
+        return (capture.pngRepresentation, capture.image.size)
+    }
 
     private func coordinate(_ point: CGPoint) throws -> XCUICoordinate {
         let origin = app.coordinate(withNormalizedOffset: .zero)

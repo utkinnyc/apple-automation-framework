@@ -10,7 +10,11 @@ let settings = try! Settings(environment: ["IOS_RUNNER_TOKEN": token])
 final class Stub: Target {
     let bundle = "com.example.demo"
     var foreground = true
-    let frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+    private(set) var frameReads = 0
+    var frame: CGRect {
+        frameReads += 1
+        return CGRect(x: 0, y: 0, width: 390, height: 844)
+    }
     var actions = [String]()
     var image = Data([137, 80, 78, 71])
     var failTap = false
@@ -32,7 +36,10 @@ final class Stub: Target {
             }]
         }
     }
-    func screenshot() -> Data { actions.append("screenshot"); return image }
+    func screenshot() -> (png: Data, size: CGSize) {
+        actions.append("screenshot")
+        return (image, CGSize(width: 402, height: 874))
+    }
     func press(_ point: CGPoint, settle: Bool) throws {
         actions.append("press \(point.x) \(point.y) \(settle)")
         if failTap { throw NSError(domain: "private", code: 0) }
@@ -46,6 +53,8 @@ final class Stub: Target {
 final class RunnerTests: XCTestCase {
     func testSettings() throws {
         XCTAssertEqual(settings.port, 8765)
+        XCTAssertEqual(settings.mode, .accessibility)
+        XCTAssertThrowsError(try Settings(environment: ["IOS_RUNNER_TOKEN": token, "IOS_OBSERVATION_MODE": "auto"]))
         XCTAssertTrue(settings.authenticates("Bearer " + token))
         XCTAssertFalse(settings.authenticates("bearer " + token))
         XCTAssertFalse(settings.authenticates("Bearer " + token.dropLast() + "0"))
@@ -55,6 +64,30 @@ final class RunnerTests: XCTestCase {
         }
         for port in ["", "0", "-1", "+1", "65536", "1.5", "abc"] {
             XCTAssertThrowsError(try Settings(environment: ["IOS_RUNNER_TOKEN": token, "IOS_RUNNER_PORT": port]))
+        }
+    }
+
+    @MainActor
+    func testScreenshotModeNeverReadsTreeOrAppFrameDuringObservation() async throws {
+        let stub = Stub()
+        let visual = try Settings(environment: ["IOS_RUNNER_TOKEN": token, "IOS_OBSERVATION_MODE": "screenshot"])
+        try await withRunner(stub, configuration: visual) { client in
+            try await rejected("OBSERVATION_MODE") { try await client.snapshot(.init(), metadata: headers()) }
+            try await rejected("OBSERVATION_MODE") {
+                try await client.clear(.with { $0.ref = "e1"; $0.expected = "draft" }, metadata: headers())
+            }
+            let image = try await client.screenshot(.init(), metadata: headers())
+            XCTAssertEqual(image.png, stub.image)
+            XCTAssertEqual(image.viewport.width, 402)
+            XCTAssertEqual(image.viewport.height, 874)
+            stub.image = Data()
+            try await rejected("UNKNOWN", uncertain: true) {
+                try await client.screenshot(.init(), metadata: headers())
+            }
+            XCTAssertEqual(stub.frameReads, 0)
+            XCTAssertEqual(stub.actions, ["screenshot", "screenshot"])
+            _ = try await client.press(.with { $0.x = 50; $0.y = 20; $0.settle = false }, metadata: headers())
+            XCTAssertEqual(stub.actions.last, "press 50.0 20.0 false")
         }
     }
 

@@ -3,18 +3,25 @@ import Foundation
 import GRPCCore
 import SwiftProtobuf
 
+public enum ObservationMode: String, Sendable {
+    case accessibility, screenshot
+}
+
 public struct Settings: Sendable {
+    public let mode: ObservationMode
     private let authorization: [UInt8]
     public let port: UInt16
 
     public init(environment: [String: String]) throws {
         let bytes = Array((environment["IOS_RUNNER_TOKEN"] ?? "").utf8)
         let decimal = environment["IOS_RUNNER_PORT"] ?? "8765"
-        guard bytes.count == 64, bytes.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+        guard let mode = ObservationMode(rawValue: environment["IOS_OBSERVATION_MODE"] ?? "accessibility"),
+              bytes.count == 64, bytes.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
               decimal.utf8.allSatisfy({ (48...57).contains($0) }),
               let port = UInt16(decimal), port > 0 else {
             throw Failure("CONFIG", "Invalid runner settings")
         }
+        self.mode = mode
         self.port = port
         authorization = Array("Bearer ".utf8) + bytes
     }
@@ -49,7 +56,7 @@ public protocol Target: AnyObject {
     var frame: CGRect { get }
     func open() throws
     func snapshot() throws -> Automation_Runner_V1_Screen
-    func screenshot() throws -> Data
+    func screenshot() throws -> (png: Data, size: CGSize)
     func press(_ point: CGPoint, settle: Bool) throws
     func pan(from: CGPoint, to: CGPoint, milliseconds: Int) throws
     func clear(ref: String, expected: String) throws
@@ -115,6 +122,12 @@ final class Session: Automation_Runner_V1_Runner.ServiceProtocol {
         }
     }
 
+    private func requireAccessibility() throws {
+        guard settings.mode == .accessibility else {
+            throw Failure("OBSERVATION_MODE", "Accessibility operations are disabled in screenshot mode")
+        }
+    }
+
     private func requireForeground() throws {
         guard target.foreground else {
             hasSnapshot = false
@@ -149,6 +162,7 @@ final class Session: Automation_Runner_V1_Runner.ServiceProtocol {
     func snapshot(request: ServerRequest<Automation_Runner_V1_Empty>, context: ServerContext) async throws
         -> ServerResponse<Automation_Runner_V1_Screen> {
         let response: ServerResponse<Automation_Runner_V1_Screen> = try handle(request.metadata) {
+            try requireAccessibility()
             try requireForeground()
             hasSnapshot = false
             let screen = try target.snapshot()
@@ -166,9 +180,14 @@ final class Session: Automation_Runner_V1_Runner.ServiceProtocol {
         -> ServerResponse<Automation_Runner_V1_Image> {
         try handle(request.metadata) {
             try requireForeground()
-            let frame = target.frame
-            let png = try target.screenshot()
-            guard target.foreground, target.frame == frame, !png.isEmpty else {
+            // Pixel-only observations use the captured image's size in points.
+            // Do not resolve an XCUIElement to obtain the viewport in this mode.
+            let appFrame = settings.mode == .accessibility ? target.frame : nil
+            let (png, size) = try target.screenshot()
+            let frame = appFrame ?? CGRect(origin: .zero, size: size)
+            guard target.foreground, appFrame.map({ target.frame == $0 }) ?? true,
+                  frame.width.isFinite, frame.height.isFinite, frame.width > 0, frame.height > 0,
+                  !png.isEmpty else {
                 hasSnapshot = false
                 throw Failure.unknown
             }
@@ -212,6 +231,7 @@ final class Session: Automation_Runner_V1_Runner.ServiceProtocol {
     func clear(request: ServerRequest<Automation_Runner_V1_ClearRequest>, context: ServerContext) async throws
         -> ServerResponse<Automation_Runner_V1_Acknowledgement> {
         try acknowledge(request) { body in
+            try requireAccessibility()
             guard !body.expected.isEmpty, body.ref.wholeMatch(of: /e[1-9][0-9]*/) != nil else {
                 throw Failure.invalid
             }

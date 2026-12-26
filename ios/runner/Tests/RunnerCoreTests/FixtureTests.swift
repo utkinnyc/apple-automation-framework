@@ -12,7 +12,7 @@ final class FixtureTests: XCTestCase {
         XCTAssertEqual(target.frame.width, 390)
         XCTAssertEqual(target.snapshot().nodes.map(\.ref), ["e1", "e2", "e3"])
         XCTAssertEqual(target.snapshot().nodes.last?.label, "New note")
-        XCTAssertEqual(Array(target.screenshot().prefix(8)), [137, 80, 78, 71, 13, 10, 26, 10])
+        XCTAssertEqual(Array(target.screenshot().png.prefix(8)), [137, 80, 78, 71, 13, 10, 26, 10])
         XCTAssertThrowsError(try target.clear(ref: "e3", expected: "New note"))
     }
 }
