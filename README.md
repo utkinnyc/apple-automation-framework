@@ -19,7 +19,7 @@ To explore the CLI interactively, start the replay server in one terminal. The t
 ```sh
 export IOS_RUNNER_TOKEN=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 export IOS_RUNNER_PORT=18765
-swift run --package-path ios/runner --force-resolved-versions AutomationRunnerFake "$PWD/ios/protocol/examples/notes.json"
+swift run --package-path ios/runner --force-resolved-versions AutomationRunnerFake "$PWD/protocol/examples/notes.json"
 ```
 
 In a second terminal at the same repository root, run these commands together.
@@ -63,7 +63,7 @@ The manager is synchronous. Its working directory holds configuration and sessio
 
 - [iOS setup and CLI](ios/README.md) covers device configuration, commands, and session cleanup.
 - [Device manager](ios/device/src) handles Xcode builds, runner lifecycle, and USB transport.
-- [Protocol](ios/protocol/README.md) describes the eight operations, reply validation, and error handling.
+- [Shared protocol](protocol/README.md) contains the Protobuf schema, Rust client, example messages, and transport tests.
 - [Swift runner](ios/runner) contains the XCTest target, shared server, and local replay executable.
 - [OCR utility](ios/ocr/recognize.swift) reads a screenshot from standard input and returns recognized text as JSON.
 

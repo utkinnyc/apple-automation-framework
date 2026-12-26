@@ -6,7 +6,7 @@ final class FixtureTests: XCTestCase {
     @MainActor
     func testReplayTarget() async throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../protocol/examples/notes.json")
+            .appendingPathComponent("../../../../protocol/examples/notes.json")
         let target = try FixtureTarget(Data(contentsOf: fixture))
         XCTAssertEqual(target.bundle, "com.example.notes")
         XCTAssertEqual(target.frame.width, 390)

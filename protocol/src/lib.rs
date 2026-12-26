@@ -1,4 +1,4 @@
-//! Common device contract for the Mac client and offline replays.
+//! Shared device contract for automation clients and offline replays.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
