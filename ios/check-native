@@ -1,0 +1,18 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+export CARGO_TARGET_DIR="$PWD/target"
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+cargo build --locked --bin ios-device
+swiftc -typecheck ios/ocr/recognize.swift
+runner=ios/runner
+swift test --package-path "$runner" --force-resolved-versions -Xswiftc -warnings-as-errors
+"$runner/check-ios.sh"
+swift build --package-path "$runner" --force-resolved-versions --product AutomationRunnerFake
+bin=$(swift build --package-path "$runner" --force-resolved-versions --show-bin-path)
+export IOS_DEVICE_BINARY="$CARGO_TARGET_DIR/debug/ios-device"
+export IOS_SWIFT_REPLAY="$bin/AutomationRunnerFake"
+cargo test --locked -p ios-protocol --test native -- --ignored
+git diff --check

@@ -1,0 +1,90 @@
+syntax = "proto3";
+
+package automation.runner.v1;
+
+// Each call carries session authentication and a unique request ID in metadata.
+// The runner executes one operation at a time, even on a shared HTTP/2 channel.
+service Runner {
+  rpc Ping(Empty) returns (Readiness);
+  rpc Open(Empty) returns (Application);
+  rpc Snapshot(Empty) returns (Screen);
+  rpc Screenshot(Empty) returns (Image);
+  rpc Press(PressRequest) returns (Acknowledgement);
+  rpc Pan(PanRequest) returns (Acknowledgement);
+  rpc Clear(ClearRequest) returns (Acknowledgement);
+  rpc Close(CloseRequest) returns (Acknowledgement);
+}
+
+message Empty {}
+message Readiness { bool ready = 1; }
+message Application { string app_bundle_id = 1; }
+message Image {
+  bytes png = 1;
+  Rect viewport = 2;
+}
+message Acknowledgement { bool completed = 1; }
+
+// Require presence even when a coordinate is zero or a flag is false.
+message PressRequest {
+  optional double x = 1;
+  optional double y = 2;
+  optional bool settle = 3;
+}
+
+message PanRequest {
+  optional double x = 1;
+  optional double y = 2;
+  optional double dx = 3;
+  optional double dy = 4;
+  uint64 duration_ms = 5;
+}
+
+message ClearRequest {
+  string ref = 1;
+  string expected = 2;
+}
+
+message CloseRequest { optional bool keep_open = 1; }
+
+message Screen {
+  string app_bundle_id = 1;
+  Viewport viewport = 2;
+  Keyboard keyboard = 3;
+  // Absent means unknown. Present with no reasons means neither edge is hidden.
+  Visibility visibility = 4;
+  repeated Node nodes = 5;
+}
+
+message Viewport {
+  double width = 1;
+  double height = 2;
+}
+
+message Rect {
+  double x = 1;
+  double y = 2;
+  double width = 3;
+  double height = 4;
+}
+
+message Keyboard {
+  string kind = 1;
+  Rect frame = 2;
+}
+
+message Visibility { repeated string reasons = 1; }
+
+message Node {
+  string type = 1;
+  uint32 depth = 2;
+  string ref = 3;
+  Rect rect = 4;
+  optional string label = 5;
+  optional string identifier = 6;
+  optional string value = 7;
+  optional bool hittable = 8;
+  optional bool enabled = 9;
+  optional bool selected = 10;
+  optional bool editable = 11;
+  optional bool focused = 12;
+}

@@ -1,0 +1,9 @@
+{
+  "method": "/automation.runner.v1.Runner/Snapshot",
+  "metadata": {
+    "x-runner-version": "1",
+    "x-request-id": "example-1",
+    "authorization": "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  },
+  "body": {}
+}

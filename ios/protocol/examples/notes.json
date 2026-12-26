@@ -1,0 +1,20 @@
+{
+  "appBundleId": "com.example.notes",
+  "viewport": { "width": 390.0, "height": 844.0 },
+  "keyboard": { "kind": "absent" },
+  "visibility": { "reasons": [] },
+  "nodes": [
+    {
+      "ref": "e1", "depth": 0, "type": "Application", "label": "Notes",
+      "rect": { "x": 0.0, "y": 0.0, "width": 390.0, "height": 844.0 }
+    },
+    {
+      "ref": "e2", "depth": 1, "type": "StaticText", "label": "Project notes",
+      "rect": { "x": 16.0, "y": 72.0, "width": 240.0, "height": 44.0 }
+    },
+    {
+      "ref": "e3", "depth": 1, "type": "Button", "label": "New note", "enabled": true,
+      "rect": { "x": 272.0, "y": 72.0, "width": 102.0, "height": 44.0 }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "appBundleId": "com.example.demo",
+  "viewport": { "width": 390.0, "height": 844.0 },
+  "keyboard": { "kind": "absent" },
+  "nodes": [
+    {
+      "ref": "e1",
+      "depth": 0,
+      "type": "Application",
+      "label": "Demo",
+      "rect": { "x": 0.0, "y": 0.0, "width": 390.0, "height": 844.0 }
+    }
+  ]
+}

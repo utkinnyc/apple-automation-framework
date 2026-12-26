@@ -1,0 +1,9 @@
+{
+  "status": "FAILED_PRECONDITION",
+  "metadata": {
+    "x-runner-version": "1",
+    "x-request-id": "example-2",
+    "x-runner-code": "NOT_FOREGROUND",
+    "x-dispatched": "no"
+  }
+}
