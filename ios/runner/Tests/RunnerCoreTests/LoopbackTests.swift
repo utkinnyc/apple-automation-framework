@@ -12,8 +12,8 @@ func headers(_ id: String = UUID().uuidString) -> Metadata {
 }
 
 @MainActor
-func withRunner(_ stub: Stub, _ test: (Automation_Runner_V1_Runner.Client<HTTP2ClientTransport.Posix>) async throws -> Void) async throws {
-    let server = makeServer(Session(stub, settings: settings), port: 0)
+func withRunner(_ stub: Stub, configuration: Settings = settings, _ test: (Automation_Runner_V1_Runner.Client<HTTP2ClientTransport.Posix>) async throws -> Void) async throws {
+    let server = makeServer(Session(stub, settings: configuration), port: 0)
     try await withThrowingDiscardingTaskGroup { group in
         group.addTask { try await server.serve() }
         defer { server.beginGracefulShutdown() }

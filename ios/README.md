@@ -22,11 +22,45 @@ Use a fresh shell without replay overrides. Set these values in the environment 
 | `IOS_TEAM_ID` | Xcode development team |
 | `IOS_RUNNER_BUNDLE_ID` | Unique signing identifier for the runner host. The test bundle uses the suffix `.uitests`. |
 | `IOS_APP_BUNDLE` | Bundle identifier of the installed app to test |
+| `IOS_OBSERVATION_MODE` | `accessibility` (default) or `screenshot` |
 | `IOS_RUNNER_PORT` | Optional runner port, default `8765` |
 
 The CLI reads `.env` and maintains private state in `.ios-automation/` under the current directory. Set `IOS_AUTOMATION_ROOT` to an existing directory to keep these in a fixed location. Rust callers pass the directory to `Manager::new`. Use the same directory and settings across commands.
 
 **Only `open` starts a session.** It can build, sign, install, and launch the runner and activate the target app. The client selects the configured USB device and requires a free port. The runner listens on loopback and accepts one operation at a time.
+
+## Observation modes
+
+Choose one mode before opening a session. Use the same mode through `close`, then open a new session to switch. The flag `--mode accessibility` or `--mode screenshot` goes before the command and overrides the environment for that invocation. For replay, set the variable in both the server and client shells. Replay ignores `.env` and returns a synthetic 1×1 PNG unsuitable for OCR.
+
+### Accessibility
+
+```sh
+export IOS_OBSERVATION_MODE=accessibility
+target/debug/ios-device open
+target/debug/ios-device observe
+target/debug/ios-device close
+```
+
+`observe` returns the accessibility tree as JSON. The original `snapshot` and diagnostic `screenshot PATH` commands remain available.
+
+### Screenshot
+
+```sh
+export IOS_OBSERVATION_MODE=screenshot
+target/debug/ios-device open
+target/debug/ios-device observe before.png
+swift ios/ocr/recognize.swift < before.png
+# Use press or pan with coordinates derived from the image.
+target/debug/ios-device observe after.png
+target/debug/ios-device close
+```
+
+Each observation saves a new owner-only PNG and prints the viewport in points. Use the next image to verify a gesture. OCR is optional and runs locally on the PNG. To target recognized text, multiply `centerX` by the viewport width and `centerY` by its height. For example, a center of (0.25, 0.5) in a 400 × 800 point viewport maps to `press 100 400`. Use the same orientation for capture and input.
+
+The client and runner reject `Snapshot` and `Clear` with `OBSERVATION_MODE`. A failed image capture returns an error without reading the tree. The runner checks foreground state and derives the viewport from the captured image. XCTest still uses app geometry to check gesture bounds and deliver coordinate input. This mode makes no guarantee about XCTest internals or whether an app can detect automation.
+
+Rust callers can use `Manager::new(root).with_mode(ObservationMode::Screenshot)` and call `observe()` to receive PNG bytes and viewport metadata. `ObservationMode::Accessibility` selects the tree.
 
 ## Commands
 
@@ -36,6 +70,7 @@ Each invocation prints one JSON result to standard output on success. A failure 
 | --- | --- |
 | `open` | Launch or attach to the runner and activate the target app |
 | `ping` | Check runner readiness |
+| `observe [PATH]` | Return the tree in accessibility mode or save a new PNG at PATH in screenshot mode |
 | `snapshot` | Return the accessibility tree, viewport, and keyboard state |
 | `screenshot PATH` | Create a new owner-only PNG file in an existing directory |
 | `press X Y` | Tap once at a screen point |
@@ -50,7 +85,7 @@ To read a saved screenshot locally with Apple Vision, run the following command.
 swift ios/ocr/recognize.swift < screen.png
 ```
 
-The JSON contains pixel dimensions and recognized lines. Each line includes text, confidence, and a normalized vertical center measured from the top.
+The JSON contains pixel dimensions and recognized lines. Each line includes text, confidence, and normalized center coordinates measured from the upper left.
 
 ## Recovery and privacy
 

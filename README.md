@@ -2,6 +2,10 @@
 
 Inspect and control an iOS app from a Mac using a Rust CLI or library. A Swift XCTest runner captures screenshots, reads the accessibility tree, and performs gestures. The Rust client manages the runner and sends authenticated gRPC requests over USB.
 
+## Choose an observation mode
+
+Use `ios-device observe` for the accessibility tree (the default). For a screenshot-only session, set `IOS_OBSERVATION_MODE=screenshot` before opening the runner and use `ios-device observe screen.png`. This saves a PNG and reports the viewport in points. Screenshot mode blocks accessibility snapshots and field clearing, even if capture fails. [See the mode examples and XCTest limitations](ios/README.md#observation-modes).
+
 ## Try it without a phone
 
 Use a Mac with macOS 15 or newer, full Xcode selected, and stable Rust with Cargo, rustfmt, and Clippy. The first build downloads the packages pinned in the lockfiles.

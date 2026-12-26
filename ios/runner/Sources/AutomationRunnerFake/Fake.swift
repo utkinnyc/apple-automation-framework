@@ -37,9 +37,10 @@ final class FixtureTarget: Target {
 
     func open() { foreground = true }
     func snapshot() -> Automation_Runner_V1_Screen { screen }
-    func screenshot() -> Data {
+    func screenshot() -> (png: Data, size: CGSize) {
         // Synthetic 1x1 PNG.
-        Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
+        let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")!
+        return (png, frame.size)
     }
     func press(_ point: CGPoint, settle: Bool) {}
     func pan(from: CGPoint, to: CGPoint, milliseconds: Int) {}

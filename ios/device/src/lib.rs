@@ -16,13 +16,89 @@ use std::{
 
 type Result<T> = std::result::Result<T, DeviceError>;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ObservationMode {
+    #[default]
+    Accessibility,
+    Screenshot,
+}
+
+impl ObservationMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Accessibility => "accessibility",
+            Self::Screenshot => "screenshot",
+        }
+    }
+
+    pub fn operation(self) -> Operation {
+        match self {
+            Self::Accessibility => Operation::Snapshot,
+            Self::Screenshot => Operation::Screenshot,
+        }
+    }
+
+    fn check(self, op: &Operation) -> Result<()> {
+        if self == Self::Screenshot && matches!(op, Operation::Snapshot | Operation::Clear { .. }) {
+            return Err(DeviceError::rejected(
+                "OBSERVATION_MODE",
+                "Accessibility operations are disabled in screenshot mode",
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl std::str::FromStr for ObservationMode {
+    type Err = DeviceError;
+
+    fn from_str(value: &str) -> Result<Self> {
+        match value {
+            "accessibility" => Ok(Self::Accessibility),
+            "screenshot" => Ok(Self::Screenshot),
+            _ => Err(DeviceError::rejected(
+                "CONFIGURATION",
+                "Expected observation mode accessibility or screenshot",
+            )),
+        }
+    }
+}
+
 pub struct Manager {
     root: PathBuf,
+    mode: Option<ObservationMode>,
 }
 
 impl Manager {
     pub fn new(root: &Path) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            mode: None,
+        }
+    }
+
+    pub fn with_mode(mut self, mode: ObservationMode) -> Self {
+        self.mode = Some(mode);
+        self
+    }
+
+    pub fn observation_mode(&self) -> Result<ObservationMode> {
+        if let Some(mode) = self.mode {
+            return Ok(mode);
+        }
+        let key = "IOS_OBSERVATION_MODE";
+        let value = if env::var_os("IOS_RUNNER_ENDPOINT").is_some() {
+            setting(key)?
+        } else {
+            native::settings_reader(&self.root)(key)?
+        };
+        value.as_deref().unwrap_or("accessibility").parse()
+    }
+
+    /// Return either the accessibility tree or PNG bytes and the viewport in points.
+    pub fn observe(&mut self) -> Result<Value> {
+        let mode = self.observation_mode()?;
+        self.dispatch(mode, mode.operation())
     }
 }
 
@@ -68,6 +144,13 @@ fn loopback(endpoint: &str, token: String, op: Operation) -> Result<Value> {
 
 impl Device for Manager {
     fn execute(&mut self, op: Operation) -> Result<Value> {
+        self.dispatch(self.observation_mode()?, op)
+    }
+}
+
+impl Manager {
+    fn dispatch(&self, mode: ObservationMode, op: Operation) -> Result<Value> {
+        mode.check(&op)?;
         if !op.valid_gesture() {
             return Err(DeviceError::rejected("INVALID_REQUEST", "Invalid gesture"));
         }
@@ -76,7 +159,7 @@ impl Device for Manager {
             setting("IOS_RUNNER_TOKEN")?,
         ) {
             (Some(endpoint), Some(token)) => loopback(&endpoint, token, op),
-            (None, None) => native::execute(&self.root, op),
+            (None, None) => native::execute(&self.root, mode, op),
             _ => Err(invalid_settings()),
         }
     }

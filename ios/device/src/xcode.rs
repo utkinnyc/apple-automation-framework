@@ -64,6 +64,7 @@ fn prepare_plan(products: &Path, settings: &Settings, token: &str) -> Result<Pat
         .ok_or_else(build_error)?;
     vars.insert("IOS_RUNNER_TOKEN".into(), token.into());
     vars.insert("IOS_RUNNER_PORT".into(), settings.port.to_string().into());
+    vars.insert("IOS_OBSERVATION_MODE".into(), settings.mode.as_str().into());
     vars.insert("IOS_APP_BUNDLE".into(), settings.app.clone().into());
     // Keep __TESTROOT__ paths relative to the original products directory.
     let private = path.with_file_name("session.xctestrun");
