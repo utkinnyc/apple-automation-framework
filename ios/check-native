@@ -12,7 +12,6 @@ swift test --package-path "$runner" --force-resolved-versions -Xswiftc -warnings
 "$runner/check-ios.sh"
 swift build --package-path "$runner" --force-resolved-versions --product AutomationRunnerFake
 bin=$(swift build --package-path "$runner" --force-resolved-versions --show-bin-path)
-export IOS_DEVICE_BINARY="$CARGO_TARGET_DIR/debug/ios-device"
 export IOS_SWIFT_REPLAY="$bin/AutomationRunnerFake"
-cargo test --locked -p ios-protocol --test native -- --ignored
+cargo test --locked -p ios-device --test native -- --ignored
 git diff --check

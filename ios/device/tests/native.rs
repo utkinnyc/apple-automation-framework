@@ -101,10 +101,7 @@ impl Replay {
     }
 
     fn cli(&self, args: &[&str]) -> Value {
-        let binary = PathBuf::from(env::var_os("IOS_DEVICE_BINARY").expect("use check-native"))
-            .canonicalize()
-            .unwrap();
-        let output = Command::new(binary)
+        let output = Command::new(env!("CARGO_BIN_EXE_ios-device"))
             .current_dir(&self.root)
             .env_clear()
             .env("HOME", &self.root)
@@ -121,7 +118,7 @@ impl Replay {
 }
 
 fn example() -> Value {
-    serde_json::from_str(include_str!("../examples/notes.json")).unwrap()
+    serde_json::from_str(include_str!("../../../protocol/examples/notes.json")).unwrap()
 }
 
 #[tokio::test]

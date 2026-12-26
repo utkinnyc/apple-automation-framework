@@ -27,6 +27,10 @@ The Rust adapter returns JSON. Missing optional fields represent unknown state. 
 
 See the synthetic [request](examples/request.json), [response](examples/response.json), [error](examples/error.json), and [replay screen](examples/notes.json).
 
+## Testing
+
+From the repository root, run `cargo test --locked -p ios-protocol` to exercise the Rust client against an in-process gRPC server. These tests do not require the Swift runner. The [iOS integration tests](../ios/device/tests/native.rs) use the same examples to check the Swift server and CLI together.
+
 ## Regeneration
 
 Cargo generates Rust bindings from the schema during the build. Swift bindings are checked in. After a schema change, run `ios/runner/generate-bindings.sh` with `protoc` on the path or set `PROTOC` to its absolute path. Run `ios/check-native` to exercise both implementations together.

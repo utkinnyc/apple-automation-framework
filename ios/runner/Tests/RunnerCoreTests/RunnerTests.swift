@@ -61,7 +61,7 @@ final class RunnerTests: XCTestCase {
     @MainActor
     func testSharedExamples() async throws {
         let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .appendingPathComponent("../../../protocol/examples")
+            .appendingPathComponent("../../../../protocol/examples")
         func example(_ name: String) throws -> Data {
             try Data(contentsOf: base.appendingPathComponent("\(name).json"))
         }
